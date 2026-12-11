@@ -45,3 +45,7 @@ app:
       cookie_name: refresh_token
   # Файл с режимами салона (AUTO, ECO, COMFORT)
   modes-yaml-path: ${MODES_YAML_PATH:classpath:modes.yaml}
+  # Имитация датчиков (для демонстрации без реального оборудования)
+  simulator:
+    enabled: true
+    rate-ms: 30000
