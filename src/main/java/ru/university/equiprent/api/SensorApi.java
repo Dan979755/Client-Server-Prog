@@ -1,10 +1,13 @@
 package ru.university.equiprent.api;
 
+import java.time.LocalDateTime;
+
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import ru.university.equiprent.dto.SensorChartResponse;
 import ru.university.equiprent.dto.SensorDataRequest;
 import ru.university.equiprent.dto.SensorReadingResponse;
 import ru.university.equiprent.dto.SensorUpdateRequest;
@@ -39,6 +43,14 @@ public interface SensorApi {
                         @RequestParam(required = false) Long busId,
                         @RequestParam(required = false) SensorType type,
                         @ParameterObject @PageableDefault(page = 0, size = 20, sort = "timestamp", direction = Sort.Direction.DESC) Pageable pageable);
+
+        @Operation(summary = "Данные для графика по датчику",
+                        description = "Показания за период (по умолчанию 24 часа), усреднённые по интервалам bucketMinutes, плюс мин/макс/среднее и цель режима")
+        @GetMapping("/chart")
+        public SensorChartResponse chart(@RequestParam Long busId, @RequestParam SensorType type,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
+                        @RequestParam(defaultValue = "10") int bucketMinutes);
 
         @Operation(summary = "Показание по ID")
         @GetMapping("/{id}")

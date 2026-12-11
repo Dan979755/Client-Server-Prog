@@ -6,7 +6,7 @@ spring:
   application:
     name: smartbus
   datasource:
-    url: jdbc:postgresql://localhost:5432/SmartBus
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/SmartBus}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
   jpa:
@@ -49,3 +49,6 @@ app:
   simulator:
     enabled: true
     rate-ms: 30000
+  # Расписание фоновых задач
+  schedule:
+    daily-report: "0 0 7 * * *"   # суточный XLSX-отчёт по каждому автобусу

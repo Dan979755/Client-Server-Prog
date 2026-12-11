@@ -1,5 +1,6 @@
 package ru.university.equiprent.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,4 +22,8 @@ public interface SensorRepository extends JpaRepository<Sensor, Long> {
     Page<Sensor> findByBusIdAndType(Long busId, SensorType type, Pageable pageable);
 
     Page<Sensor> findByType(SensorType type, Pageable pageable);
+
+    // Для графиков и отчётов за период
+    List<Sensor> findByBusIdAndTypeAndTimestampBetweenOrderByTimestampAsc(Long busId, SensorType type,
+            LocalDateTime from, LocalDateTime to);
 }
