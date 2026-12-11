@@ -17,6 +17,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import ru.university.equiprent.dto.ModeRequest;
 import ru.university.equiprent.dto.ModeResponse;
 import ru.university.equiprent.dto.ModeSettingsRequest;
@@ -36,15 +37,15 @@ public interface ModeApi {
         @Operation(summary = "Создать режим")
         @PostMapping("/modes")
         @ResponseStatus(HttpStatus.CREATED)
-        public ModeResponse create(@RequestBody ModeRequest request);
+        public ModeResponse create(@RequestBody @Valid ModeRequest request);
 
         @Operation(summary = "Изменить режим полностью")
         @PutMapping("/modes/{id}")
-        public ModeResponse update(@PathVariable Long id, @RequestBody ModeRequest request);
+        public ModeResponse update(@PathVariable Long id, @RequestBody @Valid ModeRequest request);
 
         @Operation(summary = "Изменить настройки режима", description = "Меняются только переданные поля")
         @PutMapping("/mode/{id}/settings")
-        public ModeResponse updateSettings(@PathVariable Long id, @RequestBody ModeSettingsRequest request);
+        public ModeResponse updateSettings(@PathVariable Long id, @RequestBody @Valid ModeSettingsRequest request);
 
         @Operation(summary = "Удалить режим", description = "Нельзя удалить режим, который используют автобусы")
         @DeleteMapping("/modes/{id}")

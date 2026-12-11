@@ -2,15 +2,14 @@ package ru.university.equiprent.service;
 
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.PermissionRequest;
 import ru.university.equiprent.dto.PermissionResponse;
+import ru.university.equiprent.exception.DuplicateResourceException;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.RoleMapper;
 import ru.university.equiprent.model.Permission;
@@ -39,7 +38,7 @@ public class PermissionService {
         String resource = request.permission().trim().toLowerCase();
         String operation = request.operation().trim().toLowerCase();
         if (permissionRepository.findByPermissionAndOperation(resource, operation).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Право " + resource + ":" + operation + " уже существует");
+            throw new DuplicateResourceException("Право " + resource + ":" + operation + " уже существует");
         }
         Permission saved = permissionRepository.save(
                 Permission.builder().permission(resource).operation(operation).build());

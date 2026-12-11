@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import ru.university.equiprent.dto.RoleRequest;
 import ru.university.equiprent.dto.RoleResponse;
 
@@ -32,11 +33,11 @@ public interface RoleApi {
         @Operation(summary = "Создать роль")
         @PostMapping
         @ResponseStatus(HttpStatus.CREATED)
-        public RoleResponse create(@RequestBody RoleRequest request);
+        public RoleResponse create(@RequestBody @Valid RoleRequest request);
 
         @Operation(summary = "Изменить роль")
         @PutMapping("/{id}")
-        public RoleResponse update(@PathVariable Long id, @RequestBody RoleRequest request);
+        public RoleResponse update(@PathVariable Long id, @RequestBody @Valid RoleRequest request);
 
         @Operation(summary = "Добавить право роли")
         @PostMapping("/{id}/permissions/{permissionId}")

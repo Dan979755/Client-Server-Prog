@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import ru.university.equiprent.dto.SensorDataRequest;
 import ru.university.equiprent.dto.SensorReadingResponse;
 import ru.university.equiprent.dto.SensorUpdateRequest;
@@ -30,7 +31,7 @@ public interface SensorApi {
         @Operation(summary = "Данные с датчика", description = "Сохраняет показание и пересчитывает состояние устройств салона")
         @PostMapping
         @ResponseStatus(HttpStatus.CREATED)
-        public SensorReadingResponse receive(@RequestBody SensorDataRequest request);
+        public SensorReadingResponse receive(@RequestBody @Valid SensorDataRequest request);
 
         @Operation(summary = "Список показаний", description = "Фильтр по автобусу и типу датчика, новые сверху")
         @GetMapping
@@ -45,7 +46,7 @@ public interface SensorApi {
 
         @Operation(summary = "Исправить показание")
         @PutMapping("/{id}")
-        public SensorReadingResponse update(@PathVariable Long id, @RequestBody SensorUpdateRequest request);
+        public SensorReadingResponse update(@PathVariable Long id, @RequestBody @Valid SensorUpdateRequest request);
 
         @Operation(summary = "Удалить показание")
         @DeleteMapping("/{id}")

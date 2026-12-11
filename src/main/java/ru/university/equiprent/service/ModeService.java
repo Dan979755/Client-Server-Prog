@@ -2,16 +2,16 @@ package ru.university.equiprent.service;
 
 import java.util.List;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.ModeRequest;
 import ru.university.equiprent.dto.ModeResponse;
 import ru.university.equiprent.dto.ModeSettingsRequest;
+import ru.university.equiprent.exception.DuplicateResourceException;
+import ru.university.equiprent.exception.ModeInUseException;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.ModeMapper;
 import ru.university.equiprent.model.Mode;
@@ -38,7 +38,7 @@ public class ModeService {
     @Transactional
     public ModeResponse create(ModeRequest request) {
         if (modeRepository.findByModeType(request.modeType()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Режим " + request.modeType() + " уже существует");
+            throw new DuplicateResourceException("Режим " + request.modeType() + " уже существует");
         }
         Mode mode = Mode.builder().modeType(request.modeType()).build();
         apply(mode, request);
@@ -54,8 +54,7 @@ public class ModeService {
         modeRepository.findByModeType(request.modeType())
                 .filter(other -> !other.getId().equals(modeId))
                 .ifPresent(other -> {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT,
-                            "Режим " + request.modeType() + " уже существует");
+                    throw new DuplicateResourceException("Режим " + request.modeType() + " уже существует");
                 });
         mode.setModeType(request.modeType());
         apply(mode, request);
@@ -86,8 +85,7 @@ public class ModeService {
         long buses = busRepository.countByModeId(modeId);
         if (buses > 0) {
             log.warn("Удаление режима {} отклонено: используется в {} автобусах", mode.getModeType(), buses);
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Режим используется в " + buses + " автобусах, сначала переключите их на другой режим");
+            throw new ModeInUseException(mode.getModeType(), buses);
         }
         modeRepository.delete(mode);
         log.info("Режим {} (ID={}) удалён", mode.getModeType(), modeId);

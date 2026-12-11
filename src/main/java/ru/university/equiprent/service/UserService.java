@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.UserDto;
+import ru.university.equiprent.exception.DuplicateResourceException;
+import ru.university.equiprent.exception.InvalidRequestException;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.UserMapper;
 import ru.university.equiprent.model.Role;
@@ -36,6 +38,12 @@ public class UserService {
 
     @Transactional
     public UserDto create(UserDto userDto) {
+        if (userRepository.findByUsername(userDto.username()).isPresent()) {
+            throw new DuplicateResourceException("Пользователь " + userDto.username() + " уже существует");
+        }
+        if (userDto.password() == null || userDto.password().length() < 4) {
+            throw new InvalidRequestException("Пароль обязателен, минимум 4 символа");
+        }
         User user = UserMapper.userDtoToUser(userDto);
         user.setRoles(findRoles(userDto.role()));
         user.setPassword(passwordEncoder.encode(userDto.password()));
@@ -59,6 +67,11 @@ public class UserService {
     @Transactional
     public UserDto updateUser(Long userId, UserDto userDto) {
         User user = getEntity(userId);
+        userRepository.findByUsername(userDto.username())
+                .filter(other -> !other.getId().equals(userId))
+                .ifPresent(other -> {
+                    throw new DuplicateResourceException("Логин " + userDto.username() + " уже занят");
+                });
         user.setUsername(userDto.username());
         // пароль меняется, только если передан
         if (userDto.password() != null && !userDto.password().isBlank()) {

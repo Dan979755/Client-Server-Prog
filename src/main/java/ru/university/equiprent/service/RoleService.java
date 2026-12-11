@@ -4,15 +4,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.RoleRequest;
 import ru.university.equiprent.dto.RoleResponse;
+import ru.university.equiprent.exception.DuplicateResourceException;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.RoleMapper;
 import ru.university.equiprent.model.Permission;
@@ -41,7 +40,7 @@ public class RoleService {
     public RoleResponse create(RoleRequest request) {
         String title = request.title().trim().toUpperCase();
         if (roleRepository.findByTitle(title).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Роль " + title + " уже существует");
+            throw new DuplicateResourceException("Роль " + title + " уже существует");
         }
         Role saved = roleRepository.save(Role.builder()
                 .title(title)

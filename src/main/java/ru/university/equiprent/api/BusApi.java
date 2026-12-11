@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import ru.university.equiprent.dto.BusRequest;
 import ru.university.equiprent.dto.BusResponse;
 import ru.university.equiprent.dto.CsvImportResult;
@@ -41,11 +42,11 @@ public interface BusApi {
         @Operation(summary = "Добавить автобус", description = "Если режим не указан — назначается AUTO")
         @PostMapping
         @ResponseStatus(HttpStatus.CREATED)
-        public BusResponse create(@RequestBody BusRequest request);
+        public BusResponse create(@RequestBody @Valid BusRequest request);
 
         @Operation(summary = "Изменить автобус")
         @PutMapping("/{id}")
-        public BusResponse update(@PathVariable Long id, @RequestBody BusRequest request);
+        public BusResponse update(@PathVariable Long id, @RequestBody @Valid BusRequest request);
 
         @Operation(summary = "Переключить режим салона")
         @PatchMapping("/{id}/mode")

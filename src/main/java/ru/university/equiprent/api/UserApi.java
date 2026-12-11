@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import ru.university.equiprent.dto.UserDto;
 import ru.university.equiprent.dto.UserResponse;
 
@@ -32,11 +33,11 @@ public interface UserApi {
         @Operation(summary = "Создать пользователя", description = "role — названия ролей, например [\"USER\"]; id и permissions не нужны")
         @PostMapping
         @ResponseStatus(HttpStatus.CREATED)
-        public UserResponse create(@RequestBody UserDto request);
+        public UserResponse create(@RequestBody @Valid UserDto request);
 
         @Operation(summary = "Изменить пользователя", description = "Если password пустой — пароль не меняется")
         @PutMapping("/{id}")
-        public UserResponse update(@PathVariable Long id, @RequestBody UserDto request);
+        public UserResponse update(@PathVariable Long id, @RequestBody @Valid UserDto request);
 
         @Operation(summary = "Удалить пользователя")
         @DeleteMapping("/{id}")

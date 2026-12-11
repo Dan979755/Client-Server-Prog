@@ -15,6 +15,7 @@ import ru.university.equiprent.dto.ActuatorStateDto;
 import ru.university.equiprent.dto.SensorDataRequest;
 import ru.university.equiprent.dto.SensorReadingResponse;
 import ru.university.equiprent.dto.SensorUpdateRequest;
+import ru.university.equiprent.exception.InvalidSensorValueException;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.SensorMapper;
 import ru.university.equiprent.model.Bus;
@@ -22,6 +23,7 @@ import ru.university.equiprent.model.Sensor;
 import ru.university.equiprent.model.SensorType;
 import ru.university.equiprent.repository.BusRepository;
 import ru.university.equiprent.repository.SensorRepository;
+import ru.university.equiprent.validation.SensorRanges;
 
 @Slf4j
 @Service
@@ -34,6 +36,11 @@ public class SensorService {
     // Приём показания датчика и автоматическая реакция системы
     @Transactional
     public SensorReadingResponse saveSensorReading(SensorDataRequest request) {
+        // повторная проверка диапазона: показания приходят не только через API, но и от симулятора
+        if (!SensorRanges.isValid(request.sensorType(), request.value())) {
+            log.warn("Показание отклонено: {} = {} вне диапазона", request.sensorType(), request.value());
+            throw new InvalidSensorValueException(request.sensorType(), request.value());
+        }
         Bus bus = busRepository.findById(request.busId())
                 .orElseThrow(() -> {
                     log.warn("Показание отклонено: автобус ID={} не найден", request.busId());
@@ -93,6 +100,9 @@ public class SensorService {
     @Transactional
     public SensorReadingResponse update(Long id, SensorUpdateRequest request) {
         Sensor sensor = getEntity(id);
+        if (!SensorRanges.isValid(sensor.getType(), request.value())) {
+            throw new InvalidSensorValueException(sensor.getType(), request.value());
+        }
         Double old = sensor.getValue();
         sensor.setValue(request.value());
         log.info("Показание ID={} ({}) исправлено: {} -> {}", id, sensor.getType(), old, request.value());

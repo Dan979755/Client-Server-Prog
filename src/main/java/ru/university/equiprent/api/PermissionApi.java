@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import ru.university.equiprent.dto.PermissionRequest;
 import ru.university.equiprent.dto.PermissionResponse;
 
@@ -32,11 +33,11 @@ public interface PermissionApi {
         @Operation(summary = "Создать право")
         @PostMapping
         @ResponseStatus(HttpStatus.CREATED)
-        public PermissionResponse create(@RequestBody PermissionRequest request);
+        public PermissionResponse create(@RequestBody @Valid PermissionRequest request);
 
         @Operation(summary = "Изменить право")
         @PutMapping("/{id}")
-        public PermissionResponse update(@PathVariable Long id, @RequestBody PermissionRequest request);
+        public PermissionResponse update(@PathVariable Long id, @RequestBody @Valid PermissionRequest request);
 
         @Operation(summary = "Удалить право (убирается и из всех ролей)")
         @DeleteMapping("/{id}")
