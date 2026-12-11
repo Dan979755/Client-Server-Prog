@@ -3,6 +3,8 @@ package ru.university.equiprent.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import ru.university.equiprent.model.Sensor;
@@ -13,4 +15,10 @@ public interface SensorRepository extends JpaRepository<Sensor, Long> {
     Optional<Sensor> findTopByBusIdAndTypeOrderByTimestampDesc(Long busId, SensorType type);
 
     List<Sensor> findByBusIdAndTypeOrderByTimestampAsc(Long busId, SensorType type);
+
+    Page<Sensor> findByBusId(Long busId, Pageable pageable);
+
+    Page<Sensor> findByBusIdAndType(Long busId, SensorType type, Pageable pageable);
+
+    Page<Sensor> findByType(SensorType type, Pageable pageable);
 }

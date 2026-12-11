@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.Map;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.ActuatorStateDto;
 import ru.university.equiprent.dto.SensorDataRequest;
 import ru.university.equiprent.dto.SensorReadingResponse;
+import ru.university.equiprent.dto.SensorUpdateRequest;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.SensorMapper;
 import ru.university.equiprent.model.Bus;
@@ -63,5 +66,50 @@ public class SensorService {
                     .ifPresent(s -> values.put(type, s.getValue()));
         }
         return values;
+    }
+
+    // ===== CRUD показаний =====
+
+    @Transactional(readOnly = true)
+    public Page<SensorReadingResponse> search(Long busId, SensorType type, Pageable pageable) {
+        Page<Sensor> page;
+        if (busId != null && type != null) {
+            page = sensorRepository.findByBusIdAndType(busId, type, pageable);
+        } else if (busId != null) {
+            page = sensorRepository.findByBusId(busId, pageable);
+        } else if (type != null) {
+            page = sensorRepository.findByType(type, pageable);
+        } else {
+            page = sensorRepository.findAll(pageable);
+        }
+        return page.map(SensorMapper::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public SensorReadingResponse getById(Long id) {
+        return SensorMapper.toResponse(getEntity(id));
+    }
+
+    @Transactional
+    public SensorReadingResponse update(Long id, SensorUpdateRequest request) {
+        Sensor sensor = getEntity(id);
+        Double old = sensor.getValue();
+        sensor.setValue(request.value());
+        log.info("Показание ID={} ({}) исправлено: {} -> {}", id, sensor.getType(), old, request.value());
+        return SensorMapper.toResponse(sensorRepository.save(sensor));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Sensor sensor = getEntity(id);
+        sensorRepository.delete(sensor);
+        log.info("Показание датчика ID={} удалено", id);
+    }
+
+    private Sensor getEntity(Long id) {
+        return sensorRepository.findById(id).orElseThrow(() -> {
+            log.warn("Показание датчика ID={} не найдено", id);
+            return new ResourceNotFoundException("Показание датчика с ID " + id + " не найдено");
+        });
     }
 }
