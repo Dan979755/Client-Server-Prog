@@ -1,5 +1,6 @@
 package ru.university.equiprent.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -9,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.BusRequest;
 import ru.university.equiprent.dto.BusResponse;
+import ru.university.equiprent.dto.NotificationEvent;
 import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.mapper.BusMapper;
 import ru.university.equiprent.model.Bus;
@@ -23,6 +25,7 @@ import ru.university.equiprent.repository.ModeRepository;
 public class BusService {
     private final BusRepository busRepository;
     private final ModeRepository modeRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public Page<BusResponse> getAll(Pageable pageable) {
@@ -66,6 +69,8 @@ public class BusService {
         ModeType previous = modeTypeOf(bus);
         bus.setMode(findMode(modeType));
         log.info("Автобус ID={} переведён из режима {} в режим {}", busId, previous, modeType);
+        eventPublisher.publishEvent(NotificationEvent.of("MODE_CHANGED", busId,
+                "Режим салона: " + previous + " -> " + modeType));
         return BusMapper.toResponse(busRepository.save(bus));
     }
 

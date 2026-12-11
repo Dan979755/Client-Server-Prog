@@ -2,7 +2,6 @@ package ru.university.equiprent.service;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -24,14 +23,18 @@ import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.LoginRequest;
 import ru.university.equiprent.dto.LoginResponse;
 import ru.university.equiprent.dto.UserLoggedDto;
+import ru.university.equiprent.exception.InvalidTokenException;
+import ru.university.equiprent.exception.ResourceNotFoundException;
 import ru.university.equiprent.jwt.JwtTokenProviderImpl;
 import ru.university.equiprent.mapper.UserMapper;
 import ru.university.equiprent.model.Role;
 import ru.university.equiprent.model.Token;
+import ru.university.equiprent.model.TokenType;
 import ru.university.equiprent.model.User;
 import ru.university.equiprent.repository.TokenRepository;
 import ru.university.equiprent.repository.UserRepository;
 import ru.university.equiprent.util.CookieUtil;
+import ru.university.equiprent.util.TokenHashUtil;
 
 @Slf4j
 @Service
@@ -56,6 +59,11 @@ public class AuthService {
         private final CookieUtil cookieUtil;
         private final AuthenticationManager authenticationManager;
 
+        /**
+         * Вход: всегда выдаётся новая пара токенов.
+         * Access-токен на сервере не хранится (только в HttpOnly-cookie у клиента),
+         * refresh-токен сохраняется в БД только как SHA-256 хэш.
+         */
         @Transactional
         public ResponseEntity<LoginResponse> login(LoginRequest loginRequest, String accessToken, String refreshToken) {
                 String username = loginRequest.username();
@@ -74,18 +82,10 @@ public class AuthService {
 
                 User user = userRepository.findByUsername(username).orElseThrow(() -> {
                         log.error("Пользователь '{}' прошел аутентификацию, но не найден в БД", username);
-                        return new RuntimeException("User not found");
+                        return new ResourceNotFoundException("Пользователь " + username + " не найден");
                 });
 
-                boolean accessTokenValid = tokenProvider.validateToken(accessToken);
-                boolean refreshTokenValid = tokenProvider.validateToken(refreshToken);
-                log.debug("Статус существующих токенов пользователя {}: accessValid={}, refreshValid={}",
-                                username, accessTokenValid, refreshTokenValid);
-
-                HttpHeaders responseHeaders = new HttpHeaders();
-                Token newAccessToken;
-                Token newRefreshToken;
-
+                // старые refresh-токены пользователя больше не действуют
                 revokeAllTokenOfUser(user);
 
                 Set<String> roleNames = user.getRoles().stream()
@@ -93,48 +93,16 @@ public class AuthService {
                                 .collect(Collectors.toSet());
                 log.trace("Роли пользователя {}: {}", username, roleNames);
 
-                if (!accessTokenValid && !refreshTokenValid) {
-                        log.debug("Оба токена недействительны или отсутствуют. Генерация новой пары токенов для {}",
-                                        username);
-                        newAccessToken = tokenProvider.generateAccessToken(
-                                        Map.of("roles", roleNames),
-                                        accessTokenDurationMinute, ChronoUnit.MINUTES, user);
-                        newRefreshToken = tokenProvider.generateRefreshToken(
-                                        refreshTokenDurationDay, ChronoUnit.DAYS, user);
+                Token newAccessToken = tokenProvider.generateAccessToken(
+                                Map.of("roles", roleNames),
+                                accessTokenDurationMinute, ChronoUnit.MINUTES, user);
+                Token newRefreshToken = tokenProvider.generateRefreshToken(
+                                refreshTokenDurationDay, ChronoUnit.DAYS, user);
+                saveRefreshTokenHash(newRefreshToken, user);
 
-                        newAccessToken.setUser(user);
-                        newRefreshToken.setUser(user);
-
-                        tokenRepository.saveAll(List.of(newAccessToken, newRefreshToken));
-                        addAccessTokenCookie(responseHeaders, newAccessToken);
-                        addRefreshTokenCookie(responseHeaders, newRefreshToken);
-                }
-
-                if (!accessTokenValid && refreshTokenValid) {
-                        log.debug("Access-токен недействителен, Refresh-токен валиден. Обновление только Access-токена для {}",
-                                        username);
-                        newAccessToken = tokenProvider.generateAccessToken(
-                                        Map.of("roles", roleNames),
-                                        accessTokenDurationMinute, ChronoUnit.MINUTES, user);
-                        addAccessTokenCookie(responseHeaders, newAccessToken);
-                }
-
-                if (accessTokenValid && refreshTokenValid) {
-                        log.debug("Оба токена валидны при повторном входе. Перевыпуск новой пары токенов для {}",
-                                        username);
-                        newAccessToken = tokenProvider.generateAccessToken(
-                                        Map.of("roles", roleNames),
-                                        accessTokenDurationMinute, ChronoUnit.MINUTES, user);
-                        newRefreshToken = tokenProvider.generateRefreshToken(
-                                        refreshTokenDurationDay, ChronoUnit.DAYS, user);
-
-                        newAccessToken.setUser(user);
-                        newRefreshToken.setUser(user);
-
-                        tokenRepository.saveAll(List.of(newAccessToken, newRefreshToken));
-                        addAccessTokenCookie(responseHeaders, newAccessToken);
-                        addRefreshTokenCookie(responseHeaders, newRefreshToken);
-                }
+                HttpHeaders responseHeaders = new HttpHeaders();
+                addAccessTokenCookie(responseHeaders, newAccessToken);
+                addRefreshTokenCookie(responseHeaders, newRefreshToken);
 
                 SecurityContextHolder.getContext().setAuthentication(authentication);
 
@@ -145,24 +113,32 @@ public class AuthService {
                 return ResponseEntity.ok().headers(responseHeaders).body(loginResponse);
         }
 
+        /**
+         * Новый access-токен по refresh-токену.
+         * Refresh должен быть валидным JWT и его хэш должен быть в БД (не отозван и не просрочен).
+         */
         @Transactional
         public ResponseEntity<LoginResponse> refresh(String refreshToken) {
                 log.debug("Запрос на обновление Access-токена");
-                log.trace("Переданный refreshToken присутствует: {}", refreshToken != null);
 
-                boolean refreshTokenValid = tokenProvider.validateToken(refreshToken);
-                if (!refreshTokenValid) {
+                if (!tokenProvider.validateToken(refreshToken)) {
                         log.warn("Попытка обновления токена с недействительным или просроченным refresh-токеном");
-                        throw new RuntimeException("Refresh token is invalid");
+                        throw new InvalidTokenException("Refresh-токен недействителен");
                 }
 
-                String username = tokenProvider.getUsernameFromToken(refreshToken);
-                log.debug("Refresh-токен валиден для пользователя: {}", username);
+                Token stored = tokenRepository.findByValueAndType(TokenHashUtil.sha256(refreshToken), TokenType.REFRESH)
+                                .orElseThrow(() -> {
+                                        log.warn("Refresh-токен не найден в БД (возможно, уже отозван)");
+                                        return new InvalidTokenException("Refresh-токен отозван, выполните вход заново");
+                                });
+                if (stored.isDisabled() || stored.getExpiryDate().isBefore(LocalDateTime.now())) {
+                        log.warn("Refresh-токен ID={} отозван или просрочен", stored.getId());
+                        throw new InvalidTokenException("Refresh-токен отозван, выполните вход заново");
+                }
 
-                User user = userRepository.findByUsername(username).orElseThrow(() -> {
-                        log.error("Пользователь '{}' из валидного refresh-токена не найден в БД", username);
-                        return new RuntimeException("User not found");
-                });
+                User user = stored.getUser();
+                String username = user.getUsername();
+                log.debug("Refresh-токен валиден для пользователя: {}", username);
 
                 Set<String> roleNames = user.getRoles().stream()
                                 .map(Role::getAuthority)
@@ -187,32 +163,19 @@ public class AuthService {
                 log.debug("Запрос на выход из системы (logout)");
                 SecurityContextHolder.clearContext();
 
-                String username;
-                try {
-                        username = tokenProvider.getUsernameFromToken(accessToken);
-                } catch (Exception e) {
-                        log.error("Ошибка при извлечении имени пользователя из access-токена во время выхода: {}",
-                                        e.getMessage(), e);
-                        throw e;
+                // имя пользователя берём из access-токена, а если он истёк — из refresh-токена
+                String token = tokenProvider.validateToken(accessToken) ? accessToken : refreshToken;
+                if (!tokenProvider.validateToken(token)) {
+                        log.warn("Выход без действующих токенов — просто удаляем cookie");
+                        return clearCookies(new LoginResponse(false, "Logged out"));
                 }
-
+                String username = tokenProvider.getUsernameFromToken(token);
                 log.info("Выход из системы для пользователя: {}", username);
 
-                User user = userRepository.findByUsername(username).orElseThrow(() -> {
-                        log.error("Пользователь '{}' не найден в БД при попытке выхода", username);
-                        return new RuntimeException("User not found");
-                });
+                userRepository.findByUsername(username).ifPresent(this::revokeAllTokenOfUser);
 
-                revokeAllTokenOfUser(user);
-
-                HttpHeaders responseHeaders = new HttpHeaders();
-                responseHeaders.add(HttpHeaders.SET_COOKIE, cookieUtil.deleteAccessTokenCookie().toString());
-                responseHeaders.add(HttpHeaders.SET_COOKIE, cookieUtil.deleteRefreshTokenCookie().toString());
-                log.trace("Заголовки удаления cookie добавлены для пользователя: {}", username);
-
-                LoginResponse loginResponse = new LoginResponse(false, "Logged out successfully");
                 log.info("Пользователь '{}' успешно вышел из системы", username);
-                return ResponseEntity.ok().headers(responseHeaders).body(loginResponse);
+                return clearCookies(new LoginResponse(false, "Logged out successfully"));
         }
 
         @Transactional
@@ -222,13 +185,13 @@ public class AuthService {
 
                 if (authentication == null || authentication instanceof AnonymousAuthenticationToken) {
                         log.warn("Попытка получить информацию о пользователе без аутентификации (Anonymous)");
-                        throw new RuntimeException("No user authenticated");
+                        throw new InvalidTokenException("Пользователь не аутентифицирован");
                 }
                 String username = authentication.getName();
                 log.debug("Получение профиля для текущего пользователя: {}", username);
                 User user = userRepository.findByUsername(username).orElseThrow(() -> {
                         log.error("Аутентифицированный пользователь '{}' не найден в БД", username);
-                        return new RuntimeException("User not found");
+                        return new ResourceNotFoundException("Пользователь " + username + " не найден");
                 });
                 return UserMapper.userToUserLoggedDto(user);
         }
@@ -247,9 +210,24 @@ public class AuthService {
                                                 .toString());
         }
 
+        private ResponseEntity<LoginResponse> clearCookies(LoginResponse body) {
+                HttpHeaders responseHeaders = new HttpHeaders();
+                responseHeaders.add(HttpHeaders.SET_COOKIE, cookieUtil.deleteAccessTokenCookie().toString());
+                responseHeaders.add(HttpHeaders.SET_COOKIE, cookieUtil.deleteRefreshTokenCookie().toString());
+                return ResponseEntity.ok().headers(responseHeaders).body(body);
+        }
+
+        // В БД попадает только хэш refresh-токена, сам токен уходит клиенту в cookie
+        private void saveRefreshTokenHash(Token refreshToken, User user) {
+                Token stored = new Token(TokenType.REFRESH, TokenHashUtil.sha256(refreshToken.getValue()),
+                                refreshToken.getExpiryDate(), false, user);
+                tokenRepository.save(stored);
+                log.trace("Сохранён хэш refresh-токена для пользователя '{}'", user.getUsername());
+        }
+
         private void revokeAllTokenOfUser(User user) {
                 // get all user tokens
-                Set<Token> tokens = user.getTokens();
+                Set<Token> tokens = user.getTokens() != null ? user.getTokens() : Set.of();
                 log.debug("Отзыв всех активных токенов для пользователя '{}' (всего токенов в БД: {})",
                                 user.getUsername(), tokens.size());
                 tokens.forEach(token -> {

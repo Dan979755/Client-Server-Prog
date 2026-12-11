@@ -46,4 +46,9 @@ public class Bus {
     @OneToMany(mappedBy = "bus", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private List<Sensor> sensors = new ArrayList<>();
+
+    // Ручные команды устройствам салона
+    @OneToMany(mappedBy = "bus", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<ManualOverride> overrides = new ArrayList<>();
 }

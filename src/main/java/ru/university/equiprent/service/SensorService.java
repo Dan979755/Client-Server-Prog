@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.Map;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.ActuatorStateDto;
+import ru.university.equiprent.dto.NotificationEvent;
 import ru.university.equiprent.dto.SensorDataRequest;
 import ru.university.equiprent.dto.SensorReadingResponse;
 import ru.university.equiprent.dto.SensorUpdateRequest;
@@ -22,6 +24,7 @@ import ru.university.equiprent.model.Bus;
 import ru.university.equiprent.model.Sensor;
 import ru.university.equiprent.model.SensorType;
 import ru.university.equiprent.repository.BusRepository;
+import ru.university.equiprent.repository.ManualOverrideRepository;
 import ru.university.equiprent.repository.SensorRepository;
 import ru.university.equiprent.validation.SensorRanges;
 
@@ -32,6 +35,8 @@ public class SensorService {
     private final SensorRepository sensorRepository;
     private final BusRepository busRepository;
     private final ClimateControlService climateControlService;
+    private final ManualOverrideRepository overrideRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     // Приём показания датчика и автоматическая реакция системы
     @Transactional
@@ -47,6 +52,9 @@ public class SensorService {
                     return new ResourceNotFoundException("Автобус с ID " + request.busId() + " не найден");
                 });
 
+        Double previous = sensorRepository.findTopByBusIdAndTypeOrderByTimestampDesc(bus.getId(), request.sensorType())
+                .map(Sensor::getValue).orElse(null);
+
         Sensor saved = sensorRepository.save(Sensor.builder()
                 .bus(bus)
                 .type(request.sensorType())
@@ -57,11 +65,40 @@ public class SensorService {
                 saved.getId(), bus.getId(), request.sensorType(), request.value());
 
         // Пересчитываем состояние устройств и пишем решение в лог
-        climateControlService.evaluate(bus.getMode(), latestValues(bus.getId())).stream()
+        checkCriticalLevel(bus.getId(), request.sensorType(), previous, request.value());
+
+        climateControlService.evaluate(bus.getMode(), latestValues(bus.getId()), overrideRepository.findByBusId(bus.getId()))
+                .stream()
                 .filter(ActuatorStateDto::enabled)
                 .forEach(state -> log.info("[Автобус #{}] {}: ВКЛ — {}", bus.getId(), state.actuator(), state.detail()));
 
         return SensorMapper.toResponse(saved);
+    }
+
+    /**
+     * Тревога, если показание перешло в опасную зону (уведомление только при переходе,
+     * чтобы не слать одно и то же каждые 30 секунд).
+     */
+    private void checkCriticalLevel(Long busId, SensorType type, Double previous, Double value) {
+        String problem = criticalProblem(type, value);
+        if (problem == null || criticalProblem(type, previous) != null) {
+            return;
+        }
+        String message = String.format("%s = %.1f — %s", type, value, problem);
+        log.warn("[Автобус #{}] ТРЕВОГА: {}", busId, message);
+        eventPublisher.publishEvent(NotificationEvent.of("CABIN_ALERT", busId, message));
+    }
+
+    private String criticalProblem(SensorType type, Double value) {
+        if (value == null) {
+            return null;
+        }
+        return switch (type) {
+            case CO2 -> value > 1000 ? "критический уровень CO2, нужна усиленная вентиляция" : null;
+            case TEMP -> value > 30 ? "перегрев салона" : value < 10 ? "переохлаждение салона" : null;
+            case HUMIDITY -> value < 25 ? "слишком сухой воздух" : value > 75 ? "слишком влажный воздух" : null;
+            case LIGHT -> null;
+        };
     }
 
     // Последние значения всех датчиков автобуса

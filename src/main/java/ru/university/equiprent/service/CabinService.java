@@ -18,6 +18,7 @@ import ru.university.equiprent.model.Bus;
 import ru.university.equiprent.model.Mode;
 import ru.university.equiprent.model.SensorType;
 import ru.university.equiprent.repository.BusRepository;
+import ru.university.equiprent.repository.ManualOverrideRepository;
 import ru.university.equiprent.repository.SensorRepository;
 
 /**
@@ -30,6 +31,7 @@ public class CabinService {
     private final BusRepository busRepository;
     private final SensorRepository sensorRepository;
     private final ClimateControlService climateControlService;
+    private final ManualOverrideRepository overrideRepository;
 
     @Transactional(readOnly = true)
     public CabinStatusResponse getCabinStatus(Long busId) {
@@ -60,7 +62,7 @@ public class CabinService {
                 mode != null ? mode.getMusicType() : null,
                 readings,
                 ModeMapper.targets(mode),
-                climateControlService.evaluate(mode, values),
+                climateControlService.evaluate(mode, values, overrideRepository.findByBusId(busId)),
                 LocalDateTime.now());
     }
 }

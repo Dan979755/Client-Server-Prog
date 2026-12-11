@@ -2,6 +2,7 @@ package ru.university.equiprent.service;
 
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import ru.university.equiprent.dto.ModeRequest;
 import ru.university.equiprent.dto.ModeResponse;
 import ru.university.equiprent.dto.ModeSettingsRequest;
+import ru.university.equiprent.dto.NotificationEvent;
 import ru.university.equiprent.exception.DuplicateResourceException;
 import ru.university.equiprent.exception.ModeInUseException;
 import ru.university.equiprent.exception.ResourceNotFoundException;
@@ -24,6 +26,7 @@ import ru.university.equiprent.repository.ModeRepository;
 public class ModeService {
     private final ModeRepository modeRepository;
     private final BusRepository busRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public List<ModeResponse> getAllModes() {
@@ -76,6 +79,8 @@ public class ModeService {
         log.info("Настройки режима {} (ID={}) обновлены: temp={}, humidity={}, co2={}, light={}, music={}",
                 updated.getModeType(), modeId, updated.getTargetTemp(), updated.getTargetHumidity(),
                 updated.getTargetCo2(), updated.getTargetLight(), updated.getMusicType());
+        eventPublisher.publishEvent(NotificationEvent.of("MODE_UPDATED", null,
+                "Изменены настройки режима " + updated.getModeType()));
         return ModeMapper.toResponse(updated);
     }
 

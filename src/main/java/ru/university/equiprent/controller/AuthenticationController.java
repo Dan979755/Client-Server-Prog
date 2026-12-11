@@ -83,7 +83,8 @@ public class AuthenticationController {
         return ResponseEntity.ok(authService.getUserLoggedInfo());
     }
 
-    @PreAuthorize("hasAuthority('OBJECT:READ')")
+    @Operation(summary = "Смена пароля", description = "Для текущего пользователя")
+    @PreAuthorize("isAuthenticated()")
     @PutMapping("/change_password")
     public ResponseEntity<String> changePassword(@Valid @RequestBody 
     ChangePasswordRequest request) {
