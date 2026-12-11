@@ -1,0 +1,23 @@
+# Режимы работы салона. Файл читается при старте приложения,
+# а также через POST /api/modes/reload-yaml и POST /api/modes/upload-yaml
+modes:
+  - modeType: AUTO
+    musicType: CLASSICAL
+    targetTemp: 21.0
+    targetHumidity: 50.0
+    targetCo2: 650.0
+    targetLight: 300.0
+
+  - modeType: ECO
+    musicType: POP
+    targetTemp: 19.0
+    targetHumidity: 45.0
+    targetCo2: 800.0
+    targetLight: 150.0
+
+  - modeType: COMFORT
+    musicType: CLASSICAL
+    targetTemp: 23.0
+    targetHumidity: 55.0
+    targetCo2: 550.0
+    targetLight: 450.0

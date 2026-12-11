@@ -4,9 +4,9 @@ spring:
       max-file-size: 10MB
       max-request-size: 10MB
   application:
-    name: equiprent
+    name: smartbus
   datasource:
-    url: jdbc:postgresql://localhost:5432/equiprent
+    url: jdbc:postgresql://localhost:5432/SmartBus
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
   jpa:
@@ -43,3 +43,5 @@ app:
         day: 7
         second: 604800
       cookie_name: refresh_token
+  # Файл с режимами салона (AUTO, ECO, COMFORT)
+  modes-yaml-path: ${MODES_YAML_PATH:classpath:modes.yaml}
